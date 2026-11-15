@@ -92,7 +92,107 @@
 
     </section>
 
+    <!-- KNOWLEDGE/SKILLS BY DAY: one row per duty date, separate from the task table above -->
+
+    <section class="panel knowledge-panel" id="knowledgePanel">
+
+      <div class="knowledge-panel-header">
+        <div>
+          <h2>Knowledge/Skills by Day</h2>
+          <p class="muted">What you learned each day. It appears in your weekly report.</p>
+        </div>
+
+        <div class="segmented" role="group" aria-label="Show days">
+          <button type="button" id="knowledgeShowAll" class="segment" aria-pressed="true">All days</button>
+          <button type="button" id="knowledgeShowMissing" class="segment" aria-pressed="false">Only days without text</button>
+        </div>
+      </div>
+
+      <div class="table-container">
+        <table class="history-table knowledge-table">
+
+          <thead>
+            <tr>
+              <th>Duty Date</th>
+              <th>Knowledge/Skills</th>
+              <th>Tasks</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+
+          <tbody id="knowledgeTableBody">
+            <tr>
+              <td colspan="4" class="empty-state">
+                Loading Knowledge/Skills...
+              </td>
+            </tr>
+          </tbody>
+
+        </table>
+      </div>
+
+      <div class="history-footer">
+        <p id="knowledgeCount" class="muted">Loading...</p>
+
+        <div class="pagination">
+          <button type="button" id="knowledgePrev" class="page-btn" disabled>
+            Previous
+          </button>
+
+          <span id="knowledgePageInfo">Page 1 of 1</span>
+
+          <button type="button" id="knowledgeNext" class="page-btn" disabled>
+            Next
+          </button>
+        </div>
+      </div>
+
+    </section>
+
   </main>
+</div>
+
+<!-- EDIT KNOWLEDGE/SKILLS MODAL (one day) -->
+
+<div id="knowledgeModal" class="modal-overlay" hidden>
+
+  <div class="edit-modal">
+
+    <div class="modal-heading">
+      <div>
+        <h2>Knowledge/Skills</h2>
+        <p class="muted" id="knowledgeModalDate"></p>
+      </div>
+
+      <button type="button" id="knowledgeClose" class="modal-close" aria-label="Close">
+        &times;
+      </button>
+    </div>
+
+    <form id="knowledgeForm">
+
+      <label for="knowledgeText">Knowledge/Skills Acquired</label>
+      <textarea
+        id="knowledgeText"
+        rows="6"
+        placeholder="What did you learn on this day?"
+      ></textarea>
+
+      <p id="knowledgeMessage" class="form-message"></p>
+
+      <div class="modal-actions">
+        <button type="button" id="knowledgeCancel" class="btn secondary">
+          Cancel
+        </button>
+
+        <button type="submit" id="knowledgeSave" class="btn primary">
+          Save Changes
+        </button>
+      </div>
+
+    </form>
+
+  </div>
 </div>
 
 <!-- EDIT ACTIVITY MODAL -->

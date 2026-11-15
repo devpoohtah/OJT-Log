@@ -2656,3 +2656,76 @@ html.sidebar-collapsed .sidebar h2 { flex-direction: column; gap: 10px; }
 @media print {
   .toast-stack, .confirm-overlay { display: none !important; }
 }
+
+/* =====================================
+   KNOWLEDGE/SKILLS BY DAY (second table on Task History)
+===================================== */
+
+.knowledge-panel { margin-top: 24px; }
+
+.knowledge-panel-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.knowledge-panel-header h2 { margin: 0 0 4px; }
+.knowledge-panel-header p { margin: 0; }
+
+/* Own column widths: it deliberately does not use .task-table */
+.knowledge-table { table-layout: fixed; width: 100%; min-width: 620px; }
+.knowledge-table th:nth-child(1) { width: 150px; }
+.knowledge-table th:nth-child(3) { width: 80px; }
+.knowledge-table th:nth-child(4) { width: 110px; }
+.knowledge-table td.description-cell { max-width: none; }
+.knowledge-table td.description-cell .cell-clip { max-width: 100%; }
+.knowledge-table td.knowledge-tasks { color: var(--muted); }
+
+/* All days / Only days without text */
+.segmented {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface-alt);
+}
+
+.segment {
+  padding: 7px 13px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: 0.2s;
+}
+
+.segment:hover { color: var(--text); }
+
+.segment[aria-pressed="true"] {
+  background: var(--blue-bg);
+  color: var(--primary-text);
+}
+
+@media (max-width: 700px) {
+  .segmented { width: 100%; }
+  .segment { flex: 1; padding: 8px 6px; }
+}
+
+[data-theme="dark"] .segmented { background: var(--d-card2); }
+
+/* Phones: drop the Tasks count and tighten the columns so Edit / + Add stay visible. */
+@media (max-width: 700px) {
+  .knowledge-table { min-width: 0; }
+  .knowledge-table th:nth-child(1) { width: 92px; }
+  .knowledge-table th:nth-child(4) { width: 96px; }
+  .knowledge-table th:nth-child(3),
+  .knowledge-table td:nth-child(3) { display: none; }
+  .knowledge-table th,
+  .knowledge-table td { padding: 12px 10px; }
+}

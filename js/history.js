@@ -160,6 +160,7 @@ async function saveDayKnowledge(date, text) {
 
   const target = dayLogs.find(log => (log.knowledge || "").trim()) || dayLogs[0];
   await applyKnowledge(target, text);
+  renderKnowledge();
 }
 
 function getFilteredActivities() {
@@ -502,6 +503,7 @@ editForm.addEventListener("submit", async event => {
 
     closeEditModal();
     renderHistory();
+    renderKnowledge();
     toast("Changes saved.");
 
   } catch (error) {
@@ -562,9 +564,223 @@ async function deleteActivity(log, index) {
 
   if (deleted) {
     renderHistory();
+    renderKnowledge();
     toast("Task deleted.");
   }
 }
+
+// =====================================
+// KNOWLEDGE/SKILLS BY DAY
+// A separate table (one row per duty date) with its own page, filter and popup, so it
+// never touches the task table's search, sorting or pagination.
+// =====================================
+
+const knowledgeBody = document.getElementById("knowledgeTableBody");
+const knowledgeCount = document.getElementById("knowledgeCount");
+const knowledgePrev = document.getElementById("knowledgePrev");
+const knowledgeNext = document.getElementById("knowledgeNext");
+const knowledgePageInfo = document.getElementById("knowledgePageInfo");
+const showAllDays = document.getElementById("knowledgeShowAll");
+const showMissingDays = document.getElementById("knowledgeShowMissing");
+
+const knowledgeModal = document.getElementById("knowledgeModal");
+const knowledgeForm = document.getElementById("knowledgeForm");
+const knowledgeModalDate = document.getElementById("knowledgeModalDate");
+const knowledgeText = document.getElementById("knowledgeText");
+const knowledgeMessage = document.getElementById("knowledgeMessage");
+const knowledgeSave = document.getElementById("knowledgeSave");
+const knowledgeClose = document.getElementById("knowledgeClose");
+const knowledgeCancel = document.getElementById("knowledgeCancel");
+
+if ([knowledgeBody, knowledgeCount, knowledgePrev, knowledgeNext, knowledgePageInfo,
+     showAllDays, showMissingDays, knowledgeModal, knowledgeForm, knowledgeModalDate,
+     knowledgeText, knowledgeMessage, knowledgeSave, knowledgeClose, knowledgeCancel]
+    .some(element => !element)) {
+  throw new Error("Some Knowledge/Skills HTML elements are missing.");
+}
+
+let knowledgePage = 1;
+let knowledgeOnlyMissing = false;
+let knowledgeEditingDate = null;
+let knowledgeSnapshot = "";
+let knowledgeBusy = false;
+
+function emptyRow(colSpan, text) {
+  const row = document.createElement("tr");
+  const cell = document.createElement("td");
+  cell.colSpan = colSpan;
+  cell.className = "empty-state";
+  cell.textContent = text;
+  row.appendChild(cell);
+  return row;
+}
+
+// One entry per duty date that has a daily log, newest first.
+function getKnowledgeDays() {
+  const taskCounts = new Map();
+
+  logs.forEach(log => {
+    if (!log.date) return;
+    taskCounts.set(log.date, (taskCounts.get(log.date) || 0) + (log.activities || []).length);
+  });
+
+  return [...taskCounts.keys()]
+    .sort((a, b) => b.localeCompare(a))
+    .map(date => ({ date, text: knowledgeForDate(date), tasks: taskCounts.get(date) }));
+}
+
+function renderKnowledge() {
+  const days = getKnowledgeDays();
+  const missing = days.filter(day => !day.text).length;
+  const rows = knowledgeOnlyMissing ? days.filter(day => !day.text) : days;
+
+  const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  if (knowledgePage > totalPages) knowledgePage = totalPages;
+
+  const start = (knowledgePage - 1) * PAGE_SIZE;
+  const pageRows = rows.slice(start, start + PAGE_SIZE);
+
+  knowledgeBody.replaceChildren();
+
+  if (!pageRows.length) {
+    knowledgeBody.appendChild(emptyRow(4,
+      !days.length
+        ? "No daily logs yet."
+        : "Every day has Knowledge/Skills."));
+  }
+
+  pageRows.forEach(({ date, text, tasks }) => {
+    const row = document.createElement("tr");
+
+    row.appendChild(createCell(formatDate(date), "date-cell"));
+
+    if (text) {
+      row.appendChild(createClipCell(text, "description-cell"));
+    } else {
+      const empty = document.createElement("td");
+      empty.className = "description-cell";
+      const note = document.createElement("span");
+      note.className = "muted";
+      note.textContent = "No Knowledge/Skills yet";
+      empty.appendChild(note);
+      row.appendChild(empty);
+    }
+
+    row.appendChild(createCell(String(tasks), "knowledge-tasks"));
+
+    const actions = document.createElement("td");
+    actions.className = "table-actions";
+
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "small-btn";
+    button.textContent = text ? "Edit" : "+ Add";
+    button.addEventListener("click", () => openKnowledgeModal(date));
+
+    actions.appendChild(button);
+    row.appendChild(actions);
+
+    knowledgeBody.appendChild(row);
+  });
+
+  knowledgeCount.textContent =
+    `${days.length} ${days.length === 1 ? "day" : "days"}` +
+    (missing ? `, ${missing} without text` : ", all filled in");
+
+  knowledgePageInfo.textContent = `Page ${knowledgePage} of ${totalPages}`;
+  knowledgePrev.disabled = knowledgePage <= 1;
+  knowledgeNext.disabled = knowledgePage >= totalPages;
+}
+
+function setKnowledgeFilter(onlyMissing) {
+  knowledgeOnlyMissing = onlyMissing;
+  knowledgePage = 1;
+  showAllDays.setAttribute("aria-pressed", String(!onlyMissing));
+  showMissingDays.setAttribute("aria-pressed", String(onlyMissing));
+  renderKnowledge();
+}
+
+showAllDays.addEventListener("click", () => setKnowledgeFilter(false));
+showMissingDays.addEventListener("click", () => setKnowledgeFilter(true));
+
+knowledgePrev.addEventListener("click", () => {
+  if (knowledgePage > 1) {
+    knowledgePage--;
+    renderKnowledge();
+  }
+});
+
+knowledgeNext.addEventListener("click", () => {
+  knowledgePage++;
+  renderKnowledge();             // renderKnowledge() clamps to the last page
+});
+
+// ----- popup for one day -----
+
+function openKnowledgeModal(date) {
+  knowledgeEditingDate = date;
+  knowledgeModalDate.textContent = formatDate(date);
+  knowledgeText.value = knowledgeForDate(date);
+  knowledgeMessage.textContent = "";
+  knowledgeSnapshot = formSnapshot(knowledgeForm);
+  knowledgeModal.hidden = false;
+  document.body.classList.add("modal-open");
+  knowledgeText.focus();
+}
+
+function closeKnowledgeModal() {
+  knowledgeModal.hidden = true;
+  document.body.classList.remove("modal-open");
+  knowledgeEditingDate = null;
+  knowledgeMessage.textContent = "";
+}
+
+// Closing with typed changes asks first; an untouched popup just closes.
+async function requestCloseKnowledge() {
+  if (knowledgeBusy || knowledgeModal.hidden) return;
+  if (formSnapshot(knowledgeForm) !== knowledgeSnapshot && !(await confirmDiscard())) return;
+  closeKnowledgeModal();
+}
+
+knowledgeClose.addEventListener("click", requestCloseKnowledge);
+knowledgeCancel.addEventListener("click", requestCloseKnowledge);
+knowledgeModal.addEventListener("click", event => {
+  if (event.target === knowledgeModal) requestCloseKnowledge();
+});
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape" && !knowledgeModal.hidden) requestCloseKnowledge();
+});
+
+knowledgeForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  if (!knowledgeEditingDate || knowledgeBusy) return;
+
+  const date = knowledgeEditingDate;
+  const text = knowledgeText.value.trim();
+
+  // Nothing changed: no write needed.
+  if (text === knowledgeForDate(date)) {
+    closeKnowledgeModal();
+    return;
+  }
+
+  knowledgeBusy = true;
+  knowledgeMessage.textContent = "";
+  setLoading(knowledgeSave, true, "Saving...");
+
+  try {
+    await saveDayKnowledge(date, text);          // also refreshes the table
+    closeKnowledgeModal();
+    toast(text ? "Knowledge/Skills saved." : "Knowledge/Skills cleared.");
+  } catch (error) {
+    console.error("Knowledge save error:", error);
+    knowledgeMessage.textContent =
+      friendlyError(error, "Couldn't save the Knowledge/Skills. Please try again.");
+  } finally {
+    knowledgeBusy = false;
+    setLoading(knowledgeSave, false);
+  }
+});
 
 // =====================================
 // LOAD FIRESTORE
@@ -613,6 +829,7 @@ requireAuth(async user => {
 
     currentPage = 1;
     renderHistory();
+    renderKnowledge();
 
   } catch (error) {
     console.error("History loading error:", error);
@@ -626,5 +843,10 @@ requireAuth(async user => {
     `;
 
     historyCount.textContent = "Unable to load tasks.";
+
+    knowledgeBody.replaceChildren(
+      emptyRow(4, friendlyError(error, "Couldn't load Knowledge/Skills. Please try again."))
+    );
+    knowledgeCount.textContent = "Unable to load days.";
   }
 });
