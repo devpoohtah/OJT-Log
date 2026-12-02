@@ -48,8 +48,14 @@
   (function () {
     var el = document.getElementById('dvdBounce');
     if (!el) return;
-    var size = innerWidth <= 480 ? 120 : 200;
-    el.style.width = el.style.height = size + 'px';
+    var size;
+    function applySize() {
+      // 20% of the shorter screen side, kept between 80px and 220px
+      size = Math.max(100, Math.min(320, Math.round(Math.min(innerWidth, innerHeight) * 0.28)));
+      el.style.width = el.style.height = size + 'px';
+    }
+    applySize();
+    window.addEventListener('resize', applySize);
     var x = 40, y = 40, vx = 2, vy = 2, last = 0, raf = 0;
 
     // NEW: border color changes on every bounce, like the DVD logo
