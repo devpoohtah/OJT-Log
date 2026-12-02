@@ -5,6 +5,11 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>OJT Tracker | Login</title>
+  <link rel="icon" type="image/x-icon" href="favicon.ico">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+  <link rel="manifest" href="site.webmanifest">
   <link rel="stylesheet" href="css/style.css">
   <script src="js/theme.js"></script>
 </head>
@@ -12,8 +17,11 @@
 
   <div id="themeSlot" class="theme-float"></div>
 
+  <img id="dvdBounce" src="img/noli.jpg" alt="" aria-hidden="true" width="120" height="120"
+       style="position:fixed;left:0;top:0;width:120px;height:120px;border-radius:12px;object-fit:cover;pointer-events:none;z-index:0;will-change:transform;">
+
   <div class="login-card">
-    <div class="brand-icon">OJT</div>
+    <img class="brand-icon" src="img/logo.jpg" alt="OJT Tracker" width="55" height="55">
     <h1>OJT Tracker</h1>
     <p class="muted">Your internship activity tracker.</p>
 
@@ -35,5 +43,54 @@
   </div>
 
   <script type="module" src="js/login.js"></script>
+
+  <script>
+  (function () {
+    var el = document.getElementById('dvdBounce');
+    if (!el) return;
+    var size = innerWidth <= 480 ? 120 : 200;
+    el.style.width = el.style.height = size + 'px';
+    var x = 40, y = 40, vx = 2, vy = 2, last = 0, raf = 0;
+
+    // NEW: border color changes on every bounce, like the DVD logo
+    var colors = ['#ff3b30', '#ff9500', '#ffcc00', '#34c759', '#00c7be', '#0a84ff', '#bf5af2', '#ff2d92'];
+    var ci = 0;
+    el.style.boxSizing = 'border-box';          // keeps the 120px size including the border
+    el.style.borderStyle = 'solid';
+    el.style.borderWidth = '4px';
+    el.style.transition = 'border-color .15s, box-shadow .15s';
+    function nextColor() {
+      ci = (ci + 1) % colors.length;
+      el.style.borderColor = colors[ci];
+      el.style.boxShadow = '0 0 18px ' + colors[ci];
+    }
+    el.style.borderColor = colors[0];
+    el.style.boxShadow = '0 0 18px ' + colors[0];
+
+    function tick() {
+      last = performance.now();
+      try {
+        x += vx; y += vy;
+        if (x <= 0 || x + size >= innerWidth)  { vx = -vx; x = Math.max(0, Math.min(x, innerWidth - size)); nextColor(); }  // NEW: nextColor()
+        if (y <= 0 || y + size >= innerHeight) { vy = -vy; y = Math.max(0, Math.min(y, innerHeight - size)); nextColor(); } // NEW: nextColor()
+        el.style.transform = 'translate(' + x + 'px,' + y + 'px)';
+      } catch (err) {
+        console.error('dvd tick error:', err);
+      }
+      raf = requestAnimationFrame(tick);
+    }
+
+    function restart() { cancelAnimationFrame(raf); tick(); }
+
+    setInterval(function () {
+      if (!document.hidden && performance.now() - last > 500) restart();
+    }, 500);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) restart(); });
+    window.addEventListener('focus', restart);
+    window.addEventListener('pageshow', restart);
+
+    tick();
+  })();
+  </script>
 </body>
 </html>
