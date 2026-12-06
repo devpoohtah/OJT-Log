@@ -23,23 +23,55 @@
   <div class="login-card">
     <img class="brand-icon" src="img/logo.jpg" alt="OJT Tracker" width="55" height="55">
     <h1>OJT Tracker</h1>
-    <p class="muted">Your internship activity tracker.</p>
+    <p class="muted" id="cardSubtitle">Your internship activity tracker.</p>
 
-    <form id="loginForm">
-      <label>Email Address</label>
-      <input id="email" type="email" placeholder="Enter your email" required>
+    <!-- Sign in view -->
+    <div id="loginView">
+      <form id="loginForm">
+        <label>Email Address</label>
+        <input id="email" type="email" placeholder="Enter your email" required>
 
-      <label>Password</label>
-      <div class="password-field">
-        <input id="password" type="password" placeholder="Enter your password"
-          autocomplete="current-password" required>
-        <button type="button" id="togglePassword" class="password-toggle"
-          aria-label="Show password" aria-pressed="false"></button>
-      </div>
+        <label>Password</label>
+        <div class="password-field">
+          <input id="password" type="password" placeholder="Enter your password"
+            autocomplete="current-password" required>
+          <button type="button" id="togglePassword" class="password-toggle"
+            aria-label="Show password" aria-pressed="false"></button>
+        </div>
 
-      <button type="submit" id="loginButton" class="btn primary full">Sign In</button>
-      <p id="loginMessage" class="message"></p>
-    </form>
+        <button type="submit" id="loginButton" class="btn primary full">Sign In</button>
+        <p id="loginMessage" class="message"></p>
+      </form>
+
+      <p class="login-switch">
+        Need an account?
+        <button type="button" id="showRequest" class="link-btn">Request access</button>
+      </p>
+    </div>
+
+    <!-- Request access view -->
+    <div id="requestView" hidden>
+      <form id="requestForm" novalidate>
+        <label for="requestName">Full Name</label>
+        <input id="requestName" type="text" placeholder="Enter your name"
+          autocomplete="name" maxlength="80" required>
+
+        <label for="requestEmail">Email Address</label>
+        <input id="requestEmail" type="email" placeholder="Enter your email"
+          autocomplete="email" maxlength="120" required>
+
+        <!-- spam trap: real people never see or tick this -->
+        <input type="checkbox" id="botcheck" tabindex="-1" autocomplete="off" style="display:none">
+
+        <button type="submit" id="requestButton" class="btn primary full">Send Request</button>
+        <p id="requestMessage" class="message" role="status"></p>
+      </form>
+
+      <p class="login-switch">
+        Already have an account?
+        <button type="button" id="showLogin" class="link-btn">Sign in</button>
+      </p>
+    </div>
   </div>
 
   <script type="module" src="js/login.js"></script>
@@ -48,37 +80,52 @@
   (function () {
     var el = document.getElementById('dvdBounce');
     if (!el) return;
+
+    // ---- Size: 28% of the shorter screen side, between 100px and 320px ----
     var size;
     function applySize() {
-      // 20% of the shorter screen side, kept between 80px and 220px
       size = Math.max(100, Math.min(320, Math.round(Math.min(innerWidth, innerHeight) * 0.28)));
       el.style.width = el.style.height = size + 'px';
     }
     applySize();
     window.addEventListener('resize', applySize);
-    var x = 40, y = 40, vx = 2, vy = 2, last = 0, raf = 0;
 
-    // NEW: border color changes on every bounce, like the DVD logo
-    var colors = ['#ff3b30', '#ff9500', '#ffcc00', '#34c759', '#00c7be', '#0a84ff', '#bf5af2', '#ff2d92'];
+    // ---- Border color + random image on every bounce ----
+    var colors = ['#c8102e', '#165b33', '#ffd700', '#ffffff'];
     var ci = 0;
-    el.style.boxSizing = 'border-box';          // keeps the 120px size including the border
+    var images = ['img/noli.jpg', 'img/drew.jpg', 'img/jul.jpg', 'img/mike.jpg', 'img/teya.jpg',
+                  'img/1.webp', 'img/nols.webp', 'img/cho.jpg', 'img/kris.png'];
+    var ii = 0;
+    images.forEach(function (s) { new Image().src = s; });
+
+    el.style.boxSizing = 'border-box';
     el.style.borderStyle = 'solid';
     el.style.borderWidth = '4px';
     el.style.transition = 'border-color .15s, box-shadow .15s';
+    el.style.borderColor = colors[0];
+    el.style.boxShadow = '0 0 18px ' + colors[0];
+
     function nextColor() {
       ci = (ci + 1) % colors.length;
+      ii = Math.floor(Math.random() * images.length);   // random image, repeats allowed
+      el.src = images[ii];
       el.style.borderColor = colors[ci];
       el.style.boxShadow = '0 0 18px ' + colors[ci];
     }
-    el.style.borderColor = colors[0];
-    el.style.boxShadow = '0 0 18px ' + colors[0];
+
+    // ---- Bounce loop ----
+    var x = 40, y = 40, vx = 2, vy = 2, last = 0, raf = 0;
 
     function tick() {
       last = performance.now();
       try {
         x += vx; y += vy;
-        if (x <= 0 || x + size >= innerWidth)  { vx = -vx; x = Math.max(0, Math.min(x, innerWidth - size)); nextColor(); }  // NEW: nextColor()
-        if (y <= 0 || y + size >= innerHeight) { vy = -vy; y = Math.max(0, Math.min(y, innerHeight - size)); nextColor(); } // NEW: nextColor()
+        if (x <= 0 || x + size >= innerWidth) {
+          vx = -vx; x = Math.max(0, Math.min(x, innerWidth - size)); nextColor();
+        }
+        if (y <= 0 || y + size >= innerHeight) {
+          vy = -vy; y = Math.max(0, Math.min(y, innerHeight - size)); nextColor();
+        }
         el.style.transform = 'translate(' + x + 'px,' + y + 'px)';
       } catch (err) {
         console.error('dvd tick error:', err);
