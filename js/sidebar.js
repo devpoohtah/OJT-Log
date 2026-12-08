@@ -6,7 +6,9 @@ import {
 import { processSignature } from "./signature.js";
 import { setLoading, toast, friendlyError, formSnapshot, confirmDiscard } from "./ui.js";
 import { addDateHints, formatDateWithWeekday } from "./format.js";
-import { updateProfile } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {
+  updateProfile, EmailAuthProvider, reauthenticateWithCredential, updatePassword
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ICONS, makeThemeButton } from "./icons.js";
 
 // Sidebar user card: name (Firebase Auth displayName) + optional company/department/supervisor
@@ -332,6 +334,157 @@ function openProfileModal(user, ui, { required }) {
   });
 }
 
+
+// ---------------------------------------------------------------------------
+// Change password (inside Settings). Rule: 8+ characters, 1 number, 1 capital letter.
+// It has its own button, separate from the color theme Save.
+// ---------------------------------------------------------------------------
+const PASSWORD_RULE_TEXT = "At least 8 characters, with 1 number and 1 capital letter.";
+
+function passwordProblem(password) {
+  if (password.length < 8) return "Your new password must be at least 8 characters.";
+  if (!/[0-9]/.test(password)) return "Your new password needs at least 1 number.";
+  if (!/[A-Z]/.test(password)) return "Your new password needs at least 1 capital letter.";
+  return "";
+}
+
+function passwordErrorMessage(err) {
+  if (err.code === "auth/wrong-password" || err.code === "auth/invalid-credential") {
+    return "Your current password is incorrect.";
+  }
+  if (err.code === "auth/too-many-requests") {
+    return "Too many attempts. Please wait a moment and try again.";
+  }
+  if (err.code === "auth/requires-recent-login") {
+    return "For security, please sign out, sign in again, and then retry.";
+  }
+  if (err.code === "auth/weak-password") {
+    return `That password is too weak. ${PASSWORD_RULE_TEXT}`;
+  }
+  return friendlyError(err, "Couldn't change your password. Please try again.");
+}
+
+function passwordInput(autocomplete) {
+  const input = document.createElement("input");
+  input.type = "password";
+  input.autocomplete = autocomplete;
+  input.maxLength = 128;
+  return input;
+}
+
+// Wraps a password input with the same show / hide eye button as the login page.
+function withEyeToggle(input) {
+  const wrap = document.createElement("div");
+  wrap.className = "password-field";
+
+  const toggle = document.createElement("button");
+  toggle.type = "button";
+  toggle.className = "password-toggle";
+
+  const render = () => {
+    const visible = input.type === "text";
+    toggle.innerHTML = visible ? ICONS.eyeOff : ICONS.eye;
+    toggle.setAttribute("aria-label", visible ? "Hide password" : "Show password");
+    toggle.setAttribute("aria-pressed", String(visible));
+  };
+
+  toggle.addEventListener("click", () => {
+    input.type = input.type === "password" ? "text" : "password";
+    render();
+    input.focus();
+  });
+  render();
+
+  wrap.append(input, toggle);
+  return wrap;
+}
+
+function buildPasswordSection(onClose) {
+  const section = document.createElement("div");
+
+  const hint = document.createElement("small");
+  hint.className = "muted";
+  hint.textContent = PASSWORD_RULE_TEXT;
+
+  const current = passwordInput("current-password");
+  const next = passwordInput("new-password");
+  const again = passwordInput("new-password");
+
+  const message = document.createElement("p");
+  message.className = "message";
+  message.setAttribute("role", "status");
+
+  const closeButton = document.createElement("button");
+  closeButton.type = "button";
+  closeButton.className = "btn secondary";
+  closeButton.textContent = "Close";
+  closeButton.addEventListener("click", onClose);
+
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "btn primary";
+  button.textContent = "Change password";
+
+  const row = document.createElement("div");
+  row.className = "actions";
+  row.append(closeButton, button);
+
+  let busy = false;
+  const fail = text => { message.className = "message"; message.textContent = text; };
+
+  async function change() {
+    if (busy) return;
+    message.textContent = "";
+
+    if (!current.value) return fail("Enter your current password.");
+    const problem = passwordProblem(next.value);
+    if (problem) return fail(problem);
+    if (next.value !== again.value) return fail("The new passwords don't match.");
+    if (next.value === current.value) {
+      return fail("Your new password must be different from the current one.");
+    }
+
+    busy = true;
+    setLoading(button, true, "Updating...");
+    try {
+      const account = auth.currentUser;
+      // Firebase requires a recent sign-in, so confirm the current password first.
+      await reauthenticateWithCredential(
+        account, EmailAuthProvider.credential(account.email, current.value));
+      await updatePassword(account, next.value);
+
+      current.value = next.value = again.value = "";
+      message.className = "message is-success";
+      message.textContent = "Password changed.";
+      toast("Password changed.");
+    } catch (err) {
+      console.error("Password change failed:", err.code, err.message);
+      fail(passwordErrorMessage(err));
+    } finally {
+      busy = false;
+      setLoading(button, false);
+    }
+  }
+
+  button.addEventListener("click", change);
+
+  // Enter in these fields changes the password; it must not submit the color theme form.
+  [current, next, again].forEach(input => {
+    input.addEventListener("keydown", event => {
+      if (event.key === "Enter") { event.preventDefault(); change(); }
+    });
+  });
+
+  section.append(
+    hint,
+    ...field("Current password", withEyeToggle(current)),
+    ...field("New password", withEyeToggle(next)),
+    ...field("Confirm new password", withEyeToggle(again)),
+    message, row
+  );
+  return section;
+}
+
 // ---------------------------------------------------------------------------
 // Settings popup (gear button next to the app name): color theme.
 // A color previews instantly, is kept only when Save is pressed, and closing
@@ -415,7 +568,39 @@ function openSettingsModal(user) {
   save.textContent = "Save";
   actions.append(cancel, save);
 
-  box.append(title, ...field("Color theme", picker), error, actions);
+  // ----- tabs: Appearance (color theme) and Account (change password) -----
+  const appearancePanel = document.createElement("div");
+  appearancePanel.append(...field("Color theme", picker), error, actions);
+
+  const accountPanel = buildPasswordSection(close);
+  accountPanel.hidden = true;
+
+  const makeTab = (label, panel) => {
+    const tab = document.createElement("button");
+    tab.type = "button";
+    tab.className = "segment";
+    tab.setAttribute("role", "tab");
+    tab.textContent = label;
+    tab.addEventListener("click", () => showTab(panel));
+    return tab;
+  };
+  const appearanceTab = makeTab("Appearance", appearancePanel);
+  const accountTab = makeTab("Account", accountPanel);
+
+  function showTab(panel) {
+    appearancePanel.hidden = panel !== appearancePanel;
+    accountPanel.hidden = panel !== accountPanel;
+    appearanceTab.setAttribute("aria-selected", String(panel === appearancePanel));
+    accountTab.setAttribute("aria-selected", String(panel === accountPanel));
+  }
+
+  const tabs = document.createElement("div");
+  tabs.className = "segmented settings-tabs";
+  tabs.setAttribute("role", "tablist");
+  tabs.append(appearanceTab, accountTab);
+  showTab(appearancePanel);
+
+  box.append(title, tabs, appearancePanel, accountPanel);
   overlay.append(box);
   document.body.append(overlay);
 
